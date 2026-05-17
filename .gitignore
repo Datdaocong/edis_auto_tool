@@ -1,0 +1,5 @@
+node_modules/
+accounts.json
+report.txt
+unknown_formats.log
+*.log
