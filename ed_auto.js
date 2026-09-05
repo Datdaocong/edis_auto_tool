@@ -3,9 +3,9 @@ const fs = require('fs');
 
 /**
  * ============================================================================
- * ENGLISH DISCOVERIES (ED) AUTO TOOL - PURE API VERSION
+ * ENGLISH DISCOVERIES (ED) AUTO TOOL - PURE API VERSION (UPGRADED)
  * ============================================================================
- * Multi-Account & Auto-Reporting Version
+ * Multi-Account & Auto-Reporting Version with Enhanced Stability
  * ============================================================================
  */
 
@@ -14,10 +14,12 @@ const CONFIG = {
     COMMUNITY_VERSION: '109',
     BASE_URL: 'https://edwebservices2.engdis.com/api/',
     STATIC_BASE_URL: 'https://static.engdis.com/edprod01/edprod/Runtime/Lessons/',
-    DELAY_BETWEEN_TASKS_MS: 500,
-    DELAY_BETWEEN_API_CALLS_MS: 300,
+    DELAY_BETWEEN_TASKS_MS: 800,
+    DELAY_BETWEEN_API_CALLS_MS: 500,
+    TASK_MAX_RETRIES: 3,
     ACCOUNTS_FILE: './accounts.json',
-    REPORT_FILE: './report.txt'
+    REPORT_FILE: './report.txt',
+    UNKNOWN_LOG_FILE: './unknown_formats.log'
 };
 
 const delay = ms => new Promise(r => setTimeout(r, ms));
@@ -58,7 +60,9 @@ class EngDisAPI {
                 UserName: this.username,
             }, { headers: fakeHeaders });
 
-            this.token = data.UserInfo.Token;
+            this.token = data?.UserInfo?.Token;
+            if (!this.token) throw new Error('Token not received from server');
+
             this.api = axios.create({
                 baseURL: CONFIG.BASE_URL,
                 headers: { 
@@ -69,7 +73,7 @@ class EngDisAPI {
             log('✅', `Authentication successful!`);
             return true;
         } catch (error) {
-            log('❌', `Login failed for ${this.username}: ${error.message}`);
+            log('❌', `Login failed for ${this.username}: ${error.response?.data?.Message || error.message}`);
             return false;
         }
     }
@@ -94,8 +98,8 @@ class EngDisAPI {
                     baseDelay *= 2; // Exponential backoff
                     retries--;
                 } else {
-                    log('❌', `API Error on ${endpoint}: ${error.message}`);
-                    throw error; // Re-throw client errors (400, 403, 404)
+                    log('❌', `API Error on ${endpoint}: ${error.response?.data?.Message || error.message}`);
+                    throw error;
                 }
             }
         }
@@ -131,10 +135,37 @@ class EngDisAPI {
         return data;
     }
 
+    async setTaskSuccessWithRetry(courseId, taskId, maxRetries = CONFIG.TASK_MAX_RETRIES) {
+        let attempt = 0;
+        while (attempt < maxRetries) {
+            try {
+                attempt++;
+                const result = await this.setTaskSuccess(courseId, taskId);
+                if (result && !result.error && !result.HasError) {
+                    return true;
+                }
+                log('⚠️', `[${taskId}] Attempt ${attempt}/${maxRetries} failed, retrying...`);
+            } catch (err) {
+                log('⚠️', `[${taskId}] Attempt ${attempt}/${maxRetries} network error (${err.message}), retrying...`);
+            }
+            await delay(1000 * attempt);
+        }
+        return false;
+    }
+
     async getTestStructure(lessonCode) {
         const url = `${CONFIG.STATIC_BASE_URL}${lessonCode}.js`;
-        const { data } = await axios.get(url, { timeout: 10000 });
-        const jsonStr = data.split('var lesson = ')[1].split(';')[0];
+        const { data } = await axios.get(url, { timeout: 15000 });
+        
+        let jsonStr = '';
+        const match = data.match(/var\s+lesson\s*=\s*(\{[\s\S]*?\});/);
+        if (match && match[1]) {
+            jsonStr = match[1];
+        } else if (data.includes('var lesson = ')) {
+            jsonStr = data.split('var lesson = ')[1].split(';')[0];
+        } else {
+            throw new Error(`Unable to parse lesson structure JS for code: ${lessonCode}`);
+        }
         return JSON.parse(jsonStr);
     }
 
@@ -149,45 +180,69 @@ class EngDisAPI {
     }
 }
 
-function buildTestAnswers(testData, answerDataMap) {
+/**
+ * Enhanced answer payload builder.
+ * Aggregates all tasks across ALL steps in testData.
+ */
+function buildTestAnswers(allTasks, answerDataMap) {
     const submitAnswers = [];
     let hasUnknownFormats = false;
 
-    for (const task of testData.tasks) {
+    for (const task of allTasks) {
         const { id, code, type } = task;
         const answerData = answerDataMap[code];
-        if (!answerData || !answerData.i || !answerData.i.q) continue;
+        if (!answerData) continue;
+
+        // Extract question list from various JSON wrapper forms
+        const questions = answerData.i?.q || answerData.q || [];
+        if (!Array.isArray(questions) || questions.length === 0) continue;
 
         const uaList = [];
-        for (const q of answerData.i.q) {
-            const correctAnswerList = q.al;
-            if (!correctAnswerList || correctAnswerList.length === 0) continue;
-            
-            const hasCorrectFlag = correctAnswerList[0]?.a?.some(a => a.c === '1');
+        for (const q of questions) {
+            const correctAnswerList = q.al || q.answers || [];
+            if (!Array.isArray(correctAnswerList) || correctAnswerList.length === 0) continue;
+
             let aId = [];
-            
+            let foundCorrect = false;
+
+            // Pattern 1: Standard Choice List with c === '1' or c === 1
+            const hasCorrectFlag = correctAnswerList.some(obj => 
+                obj.a && Array.isArray(obj.a) && obj.a.some(a => a.c === '1' || a.c === 1 || a.isCorrect === true)
+            );
+
             if (hasCorrectFlag) {
+                foundCorrect = true;
                 aId = correctAnswerList.map(obj => {
-                    const correct = obj.a.find(a => a.c === '1');
-                    return [obj.id, correct ? correct.id : obj.a[0].id];
+                    const correctOpt = obj.a.find(a => a.c === '1' || a.c === 1 || a.isCorrect === true);
+                    return [obj.id, correctOpt ? correctOpt.id : obj.a[0].id];
                 });
             } else {
-                // Fallback: If no correct flag is found, use the first available answer
-                aId = correctAnswerList.map(ans => [ans.id, ans.a[0].id]);
+                // Pattern 2: Single-level choices or direct answer objects
+                aId = correctAnswerList.map(ans => {
+                    if (ans.a && Array.isArray(ans.a) && ans.a.length > 0) {
+                        return [ans.id, ans.a[0].id];
+                    }
+                    if (ans.id && ans.valId) {
+                        return [ans.id, ans.valId];
+                    }
+                    return [ans.id || q.id, ans.a ? ans.a : (ans.id || '1')];
+                });
+
                 hasUnknownFormats = true;
-                
-                // Log unknown formats for further inspection
                 const logData = `[${new Date().toISOString()}] Task: ${code}, Question: ${q.id}\n${JSON.stringify(q, null, 2)}\n\n`;
-                fs.appendFileSync('./unknown_formats.log', logData, 'utf8');
+                fs.appendFileSync(CONFIG.UNKNOWN_LOG_FILE, logData, 'utf8');
             }
-            
+
             uaList.push({ qId: q.id, aId: aId });
         }
-        submitAnswers.push({ iId: id, iCode: code, iType: type, ua: uaList });
+
+        if (uaList.length > 0) {
+            submitAnswers.push({ iId: id, iCode: code, iType: type, ua: uaList });
+        }
     }
 
     if (hasUnknownFormats) {
-        log('🔍', 'Detected unknown question formats. Logged to unknown_formats.log for analysis.');
+        log('🔍', `Detected unknown question formats. Logged details to ${CONFIG.UNKNOWN_LOG_FILE}`);
     }
 
     return submitAnswers;
@@ -197,18 +252,25 @@ function buildTestAnswers(testData, answerDataMap) {
 // MAIN EXECUTION FLOW
 // ============================================================================
 async function runAutoTool() {
-    console.log(`\n========================================`);
-    console.log(`🚀 ENGLISH DISCOVERIES AUTO-SOLVER 🚀`);
-    console.log(`========================================\n`);
+    console.log(`\n==================================================`);
+    console.log(`🚀 ENGLISH DISCOVERIES AUTO-SOLVER (UPGRADED) 🚀`);
+    console.log(`==================================================\n`);
 
     if (!fs.existsSync(CONFIG.ACCOUNTS_FILE)) {
         log('🛑', `Missing ${CONFIG.ACCOUNTS_FILE}! Please create it based on the README.`);
         return;
     }
 
-    const accounts = JSON.parse(fs.readFileSync(CONFIG.ACCOUNTS_FILE, 'utf8'));
-    if (accounts.length === 0) {
-        log('🛑', `No accounts found in ${CONFIG.ACCOUNTS_FILE}`);
+    let accounts = [];
+    try {
+        accounts = JSON.parse(fs.readFileSync(CONFIG.ACCOUNTS_FILE, 'utf8'));
+    } catch (err) {
+        log('🛑', `Failed to parse ${CONFIG.ACCOUNTS_FILE}: ${err.message}`);
+        return;
+    }
+
+    if (!Array.isArray(accounts) || accounts.length === 0) {
+        log('🛑', `No valid accounts found in ${CONFIG.ACCOUNTS_FILE}`);
         return;
     }
 
@@ -241,7 +303,7 @@ async function runAutoTool() {
         try {
             const courseTree = await api.getDefaultCourseProgress();
             const courseName = courseTree.Name;
-            const courses = courseTree.Children;
+            const courses = courseTree.Children || [];
             
             log('📘', `Target Course: ${courseName}`);
             accountReport += `- Target Course: ${courseName}\n`;
@@ -250,7 +312,7 @@ async function runAutoTool() {
                 const unitProgress = Math.round(course.CompletionPercentage || 0);
                 
                 if (unitProgress >= 100) {
-                    log('⏭️', `${course.Name} (${unitProgress}%) - Skipped (Completed)`);
+                    log('⏭️', `${course.Name} (${unitProgress}%) - Skipped (Already Completed)`);
                     continue;
                 }
 
@@ -260,61 +322,74 @@ async function runAutoTool() {
                 for (const unit of units) {
                     const lessonCode = unit.Metadata?.Code;
                     
-                    // Practice Tasks
-                    for (const step of unit.Children) {
+                    // Practice Tasks Process
+                    for (const step of (unit.Children || [])) {
                         if (step.Name === 'Test') continue;
                         
-                        for (const task of step.Children) {
+                        for (const task of (step.Children || [])) {
                             if (task.CompletionPercentage >= 100) continue;
 
-                            try {
-                                const result = await api.setTaskSuccess(course.ParentNodeId, task.NodeId);
-                                if (!result.error) {
-                                    log('✅', `[${task.NodeId}] Marked Done: ${task.Name}`);
-                                    tasksCompleted++;
-                                } else {
-                                    errors++;
-                                }
-                            } catch (e) {
+                            const success = await api.setTaskSuccessWithRetry(course.ParentNodeId, task.NodeId);
+                            if (success) {
+                                log('✅', `[${task.NodeId}] Marked Done: ${task.Name}`);
+                                tasksCompleted++;
+                            } else {
                                 errors++;
+                                log('❌', `[${task.NodeId}] Failed to complete: ${task.Name}`);
                             }
                             await delay(CONFIG.DELAY_BETWEEN_TASKS_MS);
                         }
                     }
 
-                    // Test Tasks
-                    const testStep = unit.Children.find(step => step.Name === 'Test');
+                    // Test Tasks Process
+                    const testStep = (unit.Children || []).find(step => step.Name === 'Test');
                     if (testStep && lessonCode) {
                         try {
+                            log('📝', `Parsing Test Structure for Lesson [${lessonCode}]...`);
                             const testDataRaw = await api.getTestStructure(lessonCode);
-                            const testData = testDataRaw.steps.find(s => s.id === '3') || testDataRaw.steps[testDataRaw.steps.length - 1];
                             
-                            if (testData && testData.tasks) {
+                            // Collect ALL tasks across ALL steps in testDataRaw
+                            const allTestTasks = [];
+                            if (Array.isArray(testDataRaw.steps)) {
+                                for (const stepData of testDataRaw.steps) {
+                                    if (Array.isArray(stepData.tasks)) {
+                                        allTestTasks.push(...stepData.tasks);
+                                    }
+                                }
+                            }
+
+                            if (allTestTasks.length > 0) {
+                                log('🔍', `Found ${allTestTasks.length} test tasks across ${testDataRaw.steps?.length || 0} step(s). Fetching answers...`);
                                 const answerMap = {};
-                                for (const task of testData.tasks) {
+                                for (const task of allTestTasks) {
                                     answerMap[task.code] = await api.getTaskAnswers(task.code);
                                     await delay(CONFIG.DELAY_BETWEEN_API_CALLS_MS);
                                 }
 
-                                const submitAnswers = buildTestAnswers(testData, answerMap);
+                                const submitAnswers = buildTestAnswers(allTestTasks, answerMap);
                                 if (submitAnswers.length > 0) {
                                     const testResult = await api.submitTest(course.ParentNodeId, testStep.NodeId, submitAnswers);
-                                    const mark = testResult?.finalMark !== undefined ? testResult.finalMark : '?';
+                                    const mark = testResult?.finalMark !== undefined ? testResult.finalMark : (testResult?.Mark !== undefined ? testResult.Mark : '?');
                                     log('🏆', `Test Submitted! Score: ${mark}% (${unit.Name})`);
                                     testsCompleted++;
+                                } else {
+                                    log('⚠️', `No valid test answers assembled for ${unit.Name}`);
+                                    errors++;
                                 }
+                            } else {
+                                log('⚠️', `No test tasks found in lesson structure for ${unit.Name}`);
                             }
                         } catch (e) {
                             errors++;
-                            log('❌', `Test processing failed for ${unit.Name}`);
+                            log('❌', `Test processing failed for ${unit.Name}: ${e.message}`);
                         }
                     }
                 }
             }
 
             accountReport += `- Status: SUCCESS\n`;
-            accountReport += `- Tasks Completed: ${tasksCompleted}\n`;
-            accountReport += `- Tests Submitted (100%): ${testsCompleted}\n`;
+            accountReport += `- Practice Tasks Completed: ${tasksCompleted}\n`;
+            accountReport += `- Tests Submitted: ${testsCompleted}\n`;
             accountReport += `- Errors Encountered: ${errors}\n\n`;
 
         } catch (error) {
@@ -331,3 +406,4 @@ async function runAutoTool() {
 }
 
 runAutoTool();
+
