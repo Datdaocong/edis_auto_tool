@@ -1,9 +1,18 @@
-node_modules/
+# Credentials & Confidential Files
 accounts.json
+accounts*.json
+!accounts.example.json
 report.txt
-unknown_formats.log
 *.log
+*.env
+*.bak
+.env*
+
+# Node dependencies & caches
+node_modules/
+
+# Temporary repositories and metadata
 bossnz_repo/
 nvbangg_repo/
 PROFILE_README.md
-
+scratch/

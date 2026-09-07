@@ -86,18 +86,23 @@ function isTaskCompleted(task) {
     if (typeof task.Progress === 'number' && task.Progress >= 1) return true;
     if (typeof task.CompletionPercentage === 'number' && task.CompletionPercentage >= 100) return true;
     return false;
+function maskUsername(username) {
+    if (!username || typeof username !== 'string') return '****';
+    if (username.length <= 4) return '****';
+    return username.substring(0, 3) + '****' + username.substring(username.length - 3);
 }
 
 class EngDisAPI {
     constructor(username, password) {
         this.username = username;
+        this.maskedUser = maskUsername(username);
         this.password = password;
         this.token = null;
         this.api = null;
     }
 
     async login() {
-        log('🔄', `Authenticating user: ${this.username}...`);
+        log('🔄', `Authenticating user: ${this.maskedUser}...`);
         try {
             const loginRes = await axios.post(CONFIG.BASE_URL + 'Auth/ForceLogin', {
                 CommunityVersion: CONFIG.COMMUNITY_VERSION,
@@ -106,17 +111,20 @@ class EngDisAPI {
                 UserName: this.username,
             });
             this.token = loginRes.data?.UserInfo?.Token;
+            // Immediate in-memory password scrubbing
+            this.password = null;
             if (!this.token) throw new Error("Invalid credentials or authentication token missing.");
             log('✅', `Authentication successful!`);
             return true;
         } catch (e) {
+            this.password = null;
             log('❌', `Authentication error: ${e.message}`);
             return false;
         }
     }
 
     async logout() {
-        log('🔒', `Session terminated for user ${this.username}.`);
+        log('🔒', `Session terminated for user ${this.maskedUser || '****'}.`);
         return true;
     }
 
