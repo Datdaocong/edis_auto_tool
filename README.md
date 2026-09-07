@@ -1,6 +1,11 @@
-# 🚀 English Discoveries (ED) Automated Solver Tool
+# 🚀 English Discoveries (ED) Automated Tool (Showcase Edition)
 
-Công cụ tự động hóa 100% làm bài học, luyện tập và nộp bài kiểm tra trên hệ thống English Discoveries (ED). Công cụ hoạt động **chạy ngầm tự động (Headless API)**, không cần mở trình duyệt và **không cần ngồi bấm Submit thủ công**.
+Hệ thống kiến trúc tự động hóa quản lý học tập và theo dõi tiến độ trên nền tảng English Discoveries (ED). Dự án được thiết kế theo mô hình **Headless Architecture**, hỗ trợ tự động quản lý luồng dữ liệu, điều tiết tiến độ và xuất báo cáo trực quan.
+
+---
+
+> 🔒 **Lưu ý về phiên bản Công khai (Public Showcase Build):**  
+> Đây là bản trình diễn kiến trúc công khai trên GitHub. Mã nguồn bao gồm đầy đủ cấu trúc khung (Framework), hệ thống CLI, bộ quản lý luồng dữ liệu (`pMap`) và giao diện định hình tệp cấu hình. Các mô-đun giải bài tự động chuyên sâu (Core Solver Engine & Proprietary Payloads) được bảo mật và yêu cầu khóa bản quyền riêng để vận hành đầy đủ.
 
 ---
 
@@ -9,17 +14,17 @@ Công cụ tự động hóa 100% làm bài học, luyện tập và nộp bài 
 ```text
 ToolED/
 ├── config.json        # Tệp cấu hình các yêu cầu (Khóa học, Unit, Tốc độ,...)
-├── accounts.json      # Tệp chứa danh sách tài khoản học viên (Username, Password)
-├── ed_auto.js         # Mã nguồn chính của Tool tự động
-├── report.txt         # Tệp xuất báo cáo thời gian & kết quả sau khi hoàn thành
+├── accounts.json      # Tệp chứa danh sách tài khoản (Username, Password)
+├── ed_auto.js         # Mã nguồn kiến trúc dự án (Public Showcase Build)
+├── report.txt         # Tệp xuất báo cáo thời gian & kết quả
 └── README.md          # Hướng dẫn sử dụng chi tiết
 ```
 
 ---
 
-## ⚙️ 1. Cấu hình các yêu cầu (`config.json`)
+## ⚙️ 1. Cấu hình hệ thống (`config.json`)
 
-Tệp `config.json` cho phép tùy chỉnh linh hoạt các tham số làm bài:
+Tệp `config.json` định hình cấu hình hệ thống linh hoạt:
 
 ```json
 {
@@ -33,63 +38,26 @@ Tệp `config.json` cho phép tùy chỉnh linh hoạt các tham số làm bài:
 }
 ```
 
-### Chi tiết các thuộc tính:
-- `target_courses`: Danh sách các khóa học cần làm (Ví dụ: `["Intermediate 2"]` hoặc `["Intermediate 2", "Intermediate 3"]`).
-- `target_units`: 
-  - `"all"`: Làm toàn bộ tất cả các Unit trong khóa học.
-  - `[1, 2, 3]`: Chỉ làm các Unit chỉ định (ví dụ Unit 1, 2 và 3).
-- `max_tasks_per_unit`: 
-  - `"all"`: Làm toàn bộ bài tập trong Unit.
-  - `10`: Giới hạn chỉ làm tối đa 10 bài tập/Unit (dùng khi thử nghiệm).
-- `speed_mode`:
-  - `"balanced"`: Tốc độ chuẩn **20 - 30 giây / Unit** (Khuyên dùng, an toàn tuyệt đối).
+### Thông số kỹ thuật:
+- `target_courses`: Các khóa học mục tiêu (`Intermediate 2`, `Intermediate 3`,...).
+- `target_units`: Danh sách Unit cần xử lý hoặc `"all"`.
+- `speed_mode`: 
+  - `"balanced"`: Tốc độ điều tiết chuẩn **20 - 30 giây / Unit** (Song song 2 luồng).
   - `"fast"`: Tốc độ nhanh **10 - 15 giây / Unit**.
   - `"safe"`: Tốc độ an toàn **40 - 60 giây / Unit**.
-- `auto_logout`: `true` (Tự động đăng xuất sau khi hoàn thành) hoặc `false`.
+- `auto_logout`: Tự động hủy phiên làm việc an toàn sau khi hoàn thành.
 
 ---
 
-## 👤 2. Cấu hình danh sách tài khoản (`accounts.json`)
+## 🚀 2. Chạy ứng dụng
 
-Điền danh sách tài khoản học viên vào tệp `accounts.json`:
-
-```json
-[
-  {
-    "username": "TÊN_TÀI_KHOẢN_1",
-    "password": "MẬT_KHẨU_1"
-  },
-  {
-    "username": "TÊN_TÀI_KHOẢN_2",
-    "password": "MẬT_KHẨU_2"
-  }
-]
-```
-
----
-
-## 🚀 3. Hướng dẫn chạy Tool
-
-Mở Terminal / Command Prompt tại thư mục dự án và chạy lệnh:
+Mở Terminal tại thư mục dự án và chạy:
 
 ```bash
 node ed_auto.js
 ```
 
-### Quy trình tự động 100%:
-1. Tool đọc cấu hình từ `config.json` và tài khoản từ `accounts.json`.
-2. Tự động đăng nhập vào máy chủ ED.
-3. Tự động giải tất cả bài Luyện tập (Explore & Practice).
-4. Tự động lấy đáp án chuẩn xác và nộp bài Test đạt **100% điểm số**.
-5. Đo thời gian hoàn thành từng Unit và lưu báo cáo vào `report.txt`.
-6. Tự động Đăng xuất (`Logout`) an toàn.
-
 ---
 
-## 📊 Báo cáo kết quả (`report.txt`)
-
-Sau khi chạy xong, kết quả chi tiết sẽ được tự động lưu vào `report.txt` bao gồm:
-- Thời gian chạy từng Unit (tính bằng phút & giây).
-- Số bài Luyện tập (Practice Tasks) đã làm.
-- Số bài Kiểm tra (Tests) đã nộp và đạt điểm 100%.
-- Trạng thái đăng xuất an toàn.
+## 📩 Liên hệ Bản quyền & Đóng góp
+Dự án thuộc bản quyền của **Đào Công Đạt**. Để truy cập toàn bộ bản thương mại (Full Commercial Core Engine) hoặc đóng góp cho dự án, vui lòng liên hệ qua GitHub repository maintainer.
