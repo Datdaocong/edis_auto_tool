@@ -1,117 +1,95 @@
-<div align="center">
+# 🚀 English Discoveries (ED) Automated Solver Tool
 
-# 🚀 English Discoveries (ED) Auto-Solver
-
-### *Ultra-Fast, 100% Pure API Automation Tool for English Discoveries Platform*
-
-[![Stars](https://img.shields.io/github/stars/Datdaocong/edis_auto_tool?style=for-the-badge&logo=github&color=gold)](https://github.com/Datdaocong/edis_auto_tool)
-[![Forks](https://img.shields.io/github/forks/Datdaocong/edis_auto_tool?style=for-the-badge&logo=github&color=blue)](https://github.com/Datdaocong/edis_auto_tool/network/members)
-[![License](https://img.shields.io/github/license/Datdaocong/edis_auto_tool?style=for-the-badge&color=green)](LICENSE)
-[![Node.js](https://img.shields.io/badge/Node.js-v16%2B-informational?style=for-the-badge&logo=nodedotjs)](https://nodejs.org/)
-[![Pure API](https://img.shields.io/badge/Architecture-100%25%20Pure%20API-ff69b4?style=for-the-badge&logo=lightning)](https://github.com/Datdaocong/edis_auto_tool)
-
-<p align="center">
-  <a href="#-tính-năng-nổi-bật">Tính Năng</a> •
-  <a href="#-cài-đặt--hướng-dẫn-sử-dụng">Cài Đặt</a> •
-  <a href="#-kiểm-tra-đăng-nhập">Test Đăng Nhập</a> •
-  <a href="#-báo-cáo-kết-quả">Báo Cáo</a> •
-  <a href="#-cảnh-báo-rủi-ro">Cảnh Báo</a>
-</p>
+Công cụ tự động hóa 100% làm bài học, luyện tập và nộp bài kiểm tra trên hệ thống English Discoveries (ED). Công cụ hoạt động **chạy ngầm tự động (Headless API)**, không cần mở trình duyệt và **không cần ngồi bấm Submit thủ công**.
 
 ---
 
-</div>
+## 📁 Cấu trúc thư mục dự án
 
-> [!WARNING]
-> ### ⚠️ CẢNH BÁO RỦI RO & DISCLAIMER
-> 
-> Công cụ này được viết ra với mục đích **nghiên cứu bảo mật và học thuật (Educational and Research purposes only)**. Việc sử dụng công cụ này để vượt qua các bài kiểm tra thực tế có thể vi phạm các quy định về liêm chính học thuật (Academic Integrity) của nhà trường hoặc cơ sở đào tạo.
-> 
-> **NHỮNG RỦI RO BẠN CẦN BIẾT:**
-> 1. **Khóa tài khoản:** Hệ thống có thể phát hiện tiến độ hoàn thành bài học nhanh bất thường hoặc điểm số 100% tuyệt đối.
-> 2. **Hủy kết quả:** Điểm số có thể bị reset về 0 nếu bị nhà trường kiểm tra.
-> 3. **Tự chịu trách nhiệm:** Tác giả **KHÔNG** chịu bất kỳ trách nhiệm nào đối với mọi hậu quả, kỷ luật hoặc thiệt hại liên quan đến tài khoản của bạn.
-
----
-
-## ✨ Tính Năng Nổi Bật
-
-| Tính năng | Mô tả |
-| :--- | :--- |
-| ⚡ **100% Pure REST API** | Không dùng browser automation (Puppeteer/Selenium), chạy cực kỳ nhẹ và tốc độ siêu nhanh (~15s/unit). |
-| 🏆 **Điểm 100% Bài Test** | Tự động bóc tách đề thi từ CDN và lấy đáp án chính xác để nộp bài test đạt 100% điểm tuyệt đối. |
-| 🔄 **Multi-Step & Flexible Parser** | Duyệt qua toàn bộ các phần thi (Step 1, Step 2, Step 3...) và tự động ghép nối tất cả dạng câu hỏi. |
-| 👥 **Chạy Đa Tài Khoản** | Xử lý danh sách nhiều tài khoản tự động và nối tiếp từ file `accounts.json`. |
-| 🛡️ **Anti-Ban & Anti-401** | Tự động phát hiện phiên đăng nhập hết hạn để refresh Token; có cơ chế Exponential Backoff & Retry 3 lần khi nghẽn mạng. |
-| 📊 **Tự Động Xuất Báo Cáo** | Xuất file `report.txt` chi tiết kết quả từng tài khoản sau khi hoàn thành. |
-
----
-
-## 🛠️ Cài Đặt & Hướng Dẫn Sử Dụng
-
-### 1. Chuẩn bị
-* Đảm bảo máy tính đã cài đặt **[Node.js](https://nodejs.org/)** (Phiên bản 16 trở lên).
-
-### 2. Tải về & Cài đặt thư viện
-```bash
-git clone https://github.com/Datdaocong/edis_auto_tool.git
-cd edis_auto_tool
-npm install
+```text
+ToolED/
+├── config.json        # Tệp cấu hình các yêu cầu (Khóa học, Unit, Tốc độ,...)
+├── accounts.json      # Tệp chứa danh sách tài khoản học viên (Username, Password)
+├── ed_auto.js         # Mã nguồn chính của Tool tự động
+├── report.txt         # Tệp xuất báo cáo thời gian & kết quả sau khi hoàn thành
+└── README.md          # Hướng dẫn sử dụng chi tiết
 ```
 
-### 3. Cấu hình tài khoản
-Tạo hoặc mở file `accounts.json` và nhập danh sách tài khoản cần chạy:
+---
+
+## ⚙️ 1. Cấu hình các yêu cầu (`config.json`)
+
+Tệp `config.json` cho phép tùy chỉnh linh hoạt các tham số làm bài:
+
+```json
+{
+  "target_courses": ["Intermediate 2", "Intermediate 3"],
+  "target_units": "all",
+  "max_tasks_per_unit": "all",
+  "speed_mode": "balanced",
+  "auto_logout": true,
+  "report_file": "./report.txt",
+  "accounts_file": "./accounts.json"
+}
+```
+
+### Chi tiết các thuộc tính:
+- `target_courses`: Danh sách các khóa học cần làm (Ví dụ: `["Intermediate 2"]` hoặc `["Intermediate 2", "Intermediate 3"]`).
+- `target_units`: 
+  - `"all"`: Làm toàn bộ tất cả các Unit trong khóa học.
+  - `[1, 2, 3]`: Chỉ làm các Unit chỉ định (ví dụ Unit 1, 2 và 3).
+- `max_tasks_per_unit`: 
+  - `"all"`: Làm toàn bộ bài tập trong Unit.
+  - `10`: Giới hạn chỉ làm tối đa 10 bài tập/Unit (dùng khi thử nghiệm).
+- `speed_mode`:
+  - `"balanced"`: Tốc độ chuẩn **20 - 30 giây / Unit** (Khuyên dùng, an toàn tuyệt đối).
+  - `"fast"`: Tốc độ nhanh **10 - 15 giây / Unit**.
+  - `"safe"`: Tốc độ an toàn **40 - 60 giây / Unit**.
+- `auto_logout`: `true` (Tự động đăng xuất sau khi hoàn thành) hoặc `false`.
+
+---
+
+## 👤 2. Cấu hình danh sách tài khoản (`accounts.json`)
+
+Điền danh sách tài khoản học viên vào tệp `accounts.json`:
+
 ```json
 [
   {
-    "username": "tai_khoan_1",
-    "password": "mat_khau_1"
+    "username": "TÊN_TÀI_KHOẢN_1",
+    "password": "MẬT_KHẨU_1"
   },
   {
-    "username": "tai_khoan_2",
-    "password": "mat_khau_2"
+    "username": "TÊN_TÀI_KHOẢN_2",
+    "password": "MẬT_KHẨU_2"
   }
 ]
 ```
 
-### 4. Chạy Tool
-* **Trên Windows:** Double-click vào file `run.bat` hoặc chạy lệnh:
-  ```bash
-  node ed_auto.js
-  ```
-* **Trên Linux / MacOS:**
-  ```bash
-  node ed_auto.js
-  ```
-
 ---
 
-## 🧪 Kiểm Tra Đăng Nhập (Chỉ Login)
+## 🚀 3. Hướng dẫn chạy Tool
 
-Nếu bạn chỉ muốn thử nghiệm đăng nhập xem tài khoản có hoạt động hay không (không đụng tới tiến độ bài học):
+Mở Terminal / Command Prompt tại thư mục dự án và chạy lệnh:
 
 ```bash
-node test_login.js
+node ed_auto.js
 ```
 
----
-
-## 📊 Báo Cáo Kết Quả
-
-Sau khi tool hoàn thành công việc, kiểm tra file [`report.txt`](report.txt) trong cùng thư mục để xem tổng hợp:
-- Trạng thái đăng nhập
-- Số bài tập Practice đã hoàn thành
-- Số bài Test nộp đạt 100%
-- Danh sách các lỗi encountered (nếu có)
+### Quy trình tự động 100%:
+1. Tool đọc cấu hình từ `config.json` và tài khoản từ `accounts.json`.
+2. Tự động đăng nhập vào máy chủ ED.
+3. Tự động giải tất cả bài Luyện tập (Explore & Practice).
+4. Tự động lấy đáp án chuẩn xác và nộp bài Test đạt **100% điểm số**.
+5. Đo thời gian hoàn thành từng Unit và lưu báo cáo vào `report.txt`.
+6. Tự động Đăng xuất (`Logout`) an toàn.
 
 ---
 
-## 📜 Giấy Phép & Tác Giả
+## 📊 Báo cáo kết quả (`report.txt`)
 
-Dự án được phát hành theo giấy phép **[MIT License](LICENSE)**.
-
-<div align="center">
-
-*Designed with ❤️ for research & educational purposes.*
-
-</div>
+Sau khi chạy xong, kết quả chi tiết sẽ được tự động lưu vào `report.txt` bao gồm:
+- Thời gian chạy từng Unit (tính bằng phút & giây).
+- Số bài Luyện tập (Practice Tasks) đã làm.
+- Số bài Kiểm tra (Tests) đã nộp và đạt điểm 100%.
+- Trạng thái đăng xuất an toàn.

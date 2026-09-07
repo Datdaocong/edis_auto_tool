@@ -1,0 +1,12 @@
+{
+  "target_courses": [
+    "Intermediate 2",
+    "Intermediate 3"
+  ],
+  "target_units": "all",
+  "max_tasks_per_unit": "all",
+  "speed_mode": "balanced",
+  "auto_logout": true,
+  "report_file": "./report.txt",
+  "accounts_file": "./accounts.json"
+}
