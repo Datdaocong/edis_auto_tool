@@ -1,17 +1,21 @@
 {
   "name": "ed_tool",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "version": "1.1.0",
+  "description": "English Discoveries (ED) Automated Learning Tool",
+  "main": "ed_auto.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node ed_auto.js",
+    "test": "node --check ed_auto.js"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "education",
+    "automation",
+    "english-discoveries"
+  ],
+  "author": "Dao Cong Dat",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "axios": "^1.16.1",
-    "puppeteer": "^25.0.2"
+    "axios": "^1.16.1"
   }
 }
